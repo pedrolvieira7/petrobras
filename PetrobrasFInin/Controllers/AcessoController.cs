@@ -32,6 +32,7 @@ public class AcessoController : Controller
     public async Task<IActionResult> Login()
     {
         ViewBag.PrimeiroCadastro = !await _context.Usuarios.AnyAsync();
+        ViewBag.Erro = TempData["Erro"];
         return View();
     }
 
@@ -147,9 +148,8 @@ public class AcessoController : Controller
         if (usuario == null || string.IsNullOrWhiteSpace(senha) ||
             _passwordHasher.VerifyHashedPassword(usuario, usuario.Senha, senha) == PasswordVerificationResult.Failed)
         {
-            ViewBag.PrimeiroCadastro = !await _context.Usuarios.AnyAsync();
-            ViewBag.Erro = "E-mail ou senha inválidos.";
-            return View("Login");
+            TempData["Erro"] = "E-mail ou senha inválidos.";
+            return RedirectToAction(nameof(Login));
         }
 
         var claims = new[]
