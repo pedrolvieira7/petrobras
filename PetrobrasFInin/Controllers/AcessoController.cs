@@ -1,6 +1,4 @@
 using System.Security.Claims;
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -15,13 +13,11 @@ namespace PetrobrasFInin.Controllers;
 public class AcessoController : Controller
 {
     private readonly PetrobrasContext _context;
-    private readonly IConfiguration _configuration;
     private readonly PasswordHasher<Usuario> _passwordHasher = new();
 
-    public AcessoController(PetrobrasContext context, IConfiguration configuration)
+    public AcessoController(PetrobrasContext context)
     {
         _context = context;
-        _configuration = configuration;
     }
 
     private bool PodeGerenciarContas() =>
@@ -52,7 +48,7 @@ public class AcessoController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> CriarConta(
-        string nome, string email, string cpf, int? perfil, string senha, string? chaveInicial)
+        string nome, string email, string cpf, int? perfil, string senha)
     {
         var primeiro = !await _context.Usuarios.AnyAsync();
         if (!primeiro && !PodeGerenciarContas())
@@ -74,19 +70,15 @@ public class AcessoController : Controller
 
         if (primeiro)
         {
-            var chaveConfigurada = _configuration["SIAF_BOOTSTRAP_KEY"];
-            if (string.IsNullOrWhiteSpace(chaveConfigurada) ||
-                string.IsNullOrWhiteSpace(chaveInicial) ||
-                !CryptographicOperations.FixedTimeEquals(
-                    SHA256.HashData(Encoding.UTF8.GetBytes(chaveConfigurada)),
-                    SHA256.HashData(Encoding.UTF8.GetBytes(chaveInicial))))
+            var admin = await _context.Perfils
+                .FirstOrDefaultAsync(p => p.Nome == "Administrador");
+
+            if (admin == null)
             {
-                ViewBag.Erro = "Chave inicial inválida. Configure SIAF_BOOTSTRAP_KEY no Railway.";
+                ViewBag.Erro = "Perfil Administrador não encontrado no banco.";
                 return View();
             }
 
-            // O primeiro usuário será sempre administrador, independentemente do campo enviado.
-            var admin = await _context.Perfils.SingleAsync(p => p.Nome == "Administrador");
             perfil = admin.IdPerfil;
         }
         else
