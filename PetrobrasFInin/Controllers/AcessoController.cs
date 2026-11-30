@@ -147,6 +147,7 @@ public class AcessoController : Controller
         if (usuario == null || string.IsNullOrWhiteSpace(senha) ||
             _passwordHasher.VerifyHashedPassword(usuario, usuario.Senha, senha) == PasswordVerificationResult.Failed)
         {
+            ViewBag.PrimeiroCadastro = !await _context.Usuarios.AnyAsync();
             ViewBag.Erro = "E-mail ou senha inválidos.";
             return View("Login");
         }
