@@ -148,27 +148,31 @@ public class OcorrenciasController : Controller
             ViewBag.Falha = falha;
             return View(model);
         }
-        await using var tx = await _db.Database.BeginTransactionAsync();
-        var analise = new Analise
+        var estrategia = _db.Database.CreateExecutionStrategy();
+        await estrategia.ExecuteAsync(async () =>
         {
-            CodigoAnalise = model.CodigoAnalise.Trim(), MetodoAnalise = model.MetodoAnalise.Trim(),
-            Disciplina = model.Disciplina.Trim(), DecisaoGestor = "Pendente",
-            IdFalha = falha.IdFalha, IdAnalista = autor.Value, IdGestor = model.IdGestor
-        };
-        _db.Analises.Add(analise);
-        await _db.SaveChangesAsync();
-        _db.CausaRaizs.Add(new CausaRaiz
-        {
-            IdAnalise = analise.IdAnalise, CausaPrincipal = model.CausaPrincipal.Trim(),
-            Categoria = model.Categoria.Trim(), TipoCausa = model.TipoCausa.Trim()
+            await using var tx = await _db.Database.BeginTransactionAsync();
+            var analise = new Analise
+            {
+                CodigoAnalise = model.CodigoAnalise.Trim(), MetodoAnalise = model.MetodoAnalise.Trim(),
+                Disciplina = model.Disciplina.Trim(), DecisaoGestor = "Pendente",
+                IdFalha = falha.IdFalha, IdAnalista = autor.Value, IdGestor = model.IdGestor
+            };
+            _db.Analises.Add(analise);
+            await _db.SaveChangesAsync();
+            _db.CausaRaizs.Add(new CausaRaiz
+            {
+                IdAnalise = analise.IdAnalise, CausaPrincipal = model.CausaPrincipal.Trim(),
+                Categoria = model.Categoria.Trim(), TipoCausa = model.TipoCausa.Trim()
+            });
+            falha.Situacao = "Em análise";
+            RegistroSiaf.Auditar(_db, User, "Criar análise", $"analise:{analise.IdAnalise}",
+                depois: new { analise.CodigoAnalise, model.CausaPrincipal });
+            RegistroSiaf.Notificar(_db, model.IdGestor, "Análise iniciada",
+                $"Análise {analise.CodigoAnalise} em andamento.", $"/Ocorrencias/Detalhes/{falha.IdFalha}");
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
         });
-        falha.Situacao = "Em análise";
-        RegistroSiaf.Auditar(_db, User, "Criar análise", $"analise:{analise.IdAnalise}",
-            depois: new { analise.CodigoAnalise, model.CausaPrincipal });
-        RegistroSiaf.Notificar(_db, model.IdGestor, "Análise iniciada",
-            $"Análise {analise.CodigoAnalise} em andamento.", $"/Ocorrencias/Detalhes/{falha.IdFalha}");
-        await _db.SaveChangesAsync();
-        await tx.CommitAsync();
         TempData["Sucesso"] = "Análise e causa registradas. Crie um plano corretivo para aprovação.";
         return RedirectToAction(nameof(Detalhes), new { id = falha.IdFalha });
     }

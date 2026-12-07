@@ -17,7 +17,7 @@ if (string.IsNullOrWhiteSpace(connectionString))
 
 builder.Services.AddControllersWithViews();
 builder.Services.AddDbContext<PetrobrasContext>(options =>
-    options.UseNpgsql(connectionString, pg => pg.EnableRetryOnFailure(3)));
+    options.UseNpgsql(connectionString));
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
