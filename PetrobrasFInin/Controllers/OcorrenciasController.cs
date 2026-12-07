@@ -92,19 +92,28 @@ public class OcorrenciasController : Controller
             Criticidade = model.Criticidade, HorasParada = model.HorasParada,
             Situacao = "Aberta", IdEquipamento = model.IdEquipamento, IdUsuario = autor.Value
         };
-        await using var tx = await _db.Database.BeginTransactionAsync();
-        _db.Falhas.Add(falha);
-        await _db.SaveChangesAsync();
-        RegistroSiaf.Auditar(_db, User, "Criar falha", $"falha:{falha.IdFalha}",
-            depois: new { falha.CodigoFalha, falha.TituloFalha, falha.Criticidade, falha.Situacao });
-        var destinatarios = await _db.Usuarios.Where(x =>
-            x.IdPerfilNavigation.Nome == "Analista" || x.IdPerfilNavigation.Nome == "Gestor")
-            .Select(x => x.IdUsuario).ToListAsync();
-        foreach (int id in destinatarios.Where(id => id != autor.Value))
-            RegistroSiaf.Notificar(_db, id, "Nova falha registrada", falha.CodigoFalha,
-                $"/Ocorrencias/Detalhes/{falha.IdFalha}");
-        await _db.SaveChangesAsync();
-        await tx.CommitAsync();
+        var strategy = _db.Database.CreateExecutionStrategy();
+        await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync();
+
+            _db.Falhas.Add(falha);
+            await _db.SaveChangesAsync();
+
+            RegistroSiaf.Auditar(_db, User, "Criar falha", $"falha:{falha.IdFalha}",
+                depois: new { falha.CodigoFalha, falha.TituloFalha, falha.Criticidade, falha.Situacao });
+
+            var destinatarios = await _db.Usuarios.Where(x =>
+                x.IdPerfilNavigation.Nome == "Analista" || x.IdPerfilNavigation.Nome == "Gestor")
+                .Select(x => x.IdUsuario).ToListAsync();
+
+            foreach (int id in destinatarios.Where(id => id != autor.Value))
+                RegistroSiaf.Notificar(_db, id, "Nova falha registrada", falha.CodigoFalha,
+                    $"/Ocorrencias/Detalhes/{falha.IdFalha}");
+
+            await _db.SaveChangesAsync();
+            await tx.CommitAsync();
+        });
         TempData["Sucesso"] = "Falha registrada e encaminhada para acompanhamento.";
         return RedirectToAction(nameof(Detalhes), new { id = falha.IdFalha });
     }
